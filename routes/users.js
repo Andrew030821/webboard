@@ -1,3 +1,4 @@
+
 const { Router } = require('express');
 const { randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
@@ -16,6 +17,10 @@ module.exports = ({ query, userTable }) => {
 
   router.get('/reg', (req, res) => render(req, res, true));
   router.get('/login', (req, res) => render(req, res, false));
+  router.get('/info', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.status(req.session.user ? 200 : 401).render('info', { title: '내 정보' });
+  });
 
   router.post('/reg', async (req, res) => {
     const { userid, passwd, name, email } = req.body;
@@ -54,7 +59,7 @@ module.exports = ({ query, userTable }) => {
       if (error) return next(error);
       req.session.user = { userid: user.userid, name: user.name };
       req.session.csrf = randomBytes(24).toString('hex');
-      req.session.save(error => error ? next(error) : res.redirect(303, '/board'));
+      req.session.save(error => error ? next(error) : res.redirect(303, '/users/info'));
     });
   });
 
