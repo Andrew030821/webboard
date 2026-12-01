@@ -3,6 +3,9 @@
   <h1><%= title %></h1>
   <a class="button" href="/board/write">글쓰기</a>
 </div>
+<% if (postWritten) { %>
+  <p class="notice" role="status">게시글이 정상적으로 등록되었습니다.</p>
+<% } %>
 <div class="table">
   <table>
     <thead><tr><th scope="col">번호</th><th scope="col">제목</th><th scope="col">작성자</th><th scope="col">작성일</th><th scope="col">조회</th></tr></thead>
