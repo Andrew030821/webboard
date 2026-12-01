@@ -1,3 +1,4 @@
+
 const { Router } = require('express');
 
 module.exports = ({ query, userTable }) => {
@@ -20,6 +21,7 @@ module.exports = ({ query, userTable }) => {
   });
   const valid = ({ title, content }) => title && title.length <= 256 && content && content.length <= 12000;
   const invalid = '제목은 1~256자, 본문은 1~12,000자로 입력해 주세요.';
+  const writeForm = { title: '글쓰기', target: '/board/write' };
 
   router.param('id', (req, res, next, value) => {
     if (!/^[1-9]\d{0,9}$/.test(value) || Number(value) > 2147483647) return missing(res);
@@ -28,18 +30,28 @@ module.exports = ({ query, userTable }) => {
   router.get('/', async (req, res) => {
     const page = typeof req.query.page === 'string' && /^[1-9]\d{0,6}$/.test(req.query.page) ? Number(req.query.page) : 1;
     const { rows } = await query(`${postSql} ORDER BY b.idx DESC LIMIT 21 OFFSET ?`, [(page - 1) * 20]);
-    res.render('list', { title: '게시판', posts: rows.slice(0, 20), page, hasNext: rows.length > 20 });
+    const postWritten = req.session.postWritten === true;
+    if (postWritten) delete req.session.postWritten;
+    res.render('list', { title: '게시판', posts: rows.slice(0, 20), page, hasNext: rows.length > 20, postWritten });
   });
   router.get('/write', login, (req, res) => {
-    res.render('write', { title: '글쓰기', post: {}, error: '', target: '/board/write' });
+    res.render('write', { ...writeForm, post: {}, error: '' });
   });
   router.post('/write', login, async (req, res) => {
     const post = fields(req.body);
     if (!valid(post)) {
-      return res.status(400).render('write', { title: '글쓰기', post, error: invalid, target: '/board/write' });
+      return res.status(400).render('write', { ...writeForm, post, error: invalid });
     }
-    await query('INSERT INTO board (userid, title, content, reg_ip) VALUES (?, ?, ?, ?)',
-      [req.session.user.userid, post.title, post.content, (req.ip || '0.0.0.0').slice(0, 45)]);
+    try {
+      await query('INSERT INTO board (userid, title, content, reg_ip) VALUES (?, ?, ?, ?)',
+        [req.session.user.userid, post.title, post.content, (req.ip || '0.0.0.0').slice(0, 45)]);
+    } catch (error) {
+      console.error('Board write failed:', error.code || error.name);
+      return res.status(500).render('write', {
+        ...writeForm, post, error: '게시글을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+      });
+    }
+    req.session.postWritten = true;
     res.redirect(303, '/board');
   });
   router.get('/:id', async (req, res) => {
