@@ -1,0 +1,20 @@
+<%- include('head') %>
+<section class="account">
+  <h1><%= title %></h1>
+  <% if (viewer) { %>
+    <dl>
+      <dt>아이디</dt>
+      <dd><%= viewer.userid %></dd>
+      <dt>이름</dt>
+      <dd><%= viewer.name %></dd>
+    </dl>
+    <div class="actions">
+      <a class="button quiet" href="/board">게시판</a>
+      <a class="button" href="/board/write">글쓰기</a>
+    </div>
+  <% } else { %>
+    <p>로그인이 필요합니다.</p>
+    <a class="button" href="/users/login">로그인</a>
+  <% } %>
+</section>
+<%- include('foot') %>
