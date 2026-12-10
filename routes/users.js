@@ -44,24 +44,66 @@ module.exports = ({ query, userTable }) => {
     res.redirect(303, '/users/login?registered=1');
   });
 
-  router.post('/login', async (req, res, next) => {
-    const { userid, passwd } = req.body;
-    if (typeof userid !== 'string' || typeof passwd !== 'string' || passwd.length > 128) {
-      return render(req, res, false, '아이디 또는 비밀번호를 확인해 주세요.', 400);
+  router.post('/login', async function(req, res, next) {
+
+  const userid = req.body.userid;
+  const passwd = req.body.passwd;
+
+  if (typeof userid !== 'string' ||
+      typeof passwd !== 'string' ||
+      passwd.length > 128) {
+    return render(req, res, false,
+      '아이디 또는 비밀번호를 확인해 주세요.', 400);
+  }
+
+  const result = await query(
+    `SELECT userid, passwd, name FROM ${userTable} WHERE userid = ?`,
+    [userid]
+  );
+
+  const user = result.rows[0];
+
+  let salt = '0'.repeat(32);
+  let hash = '0'.repeat(64);
+
+  if (user) {
+    const password = user.passwd.split(':');
+    salt = password[0];
+    hash = password[1];
+  }
+
+  const key = await deriveKey(passwd, salt, 32);
+
+  const isValid = timingSafeEqual(
+    key, Buffer.from(hash, 'hex')
+  );
+
+  if (!user || !isValid) {
+    return render(req, res, false,
+      '아이디 또는 비밀번호를 확인해 주세요.', 401);
+  }
+
+  req.session.regenerate(function(error) {
+    if (error) {
+      return next(error);
     }
-    const { rows: [user] } = await query(`SELECT userid, passwd, name FROM ${userTable} WHERE userid = ?`, [userid]);
-    const [salt, hash] = user ? user.passwd.split(':') : ['0'.repeat(32), '0'.repeat(64)];
-    const key = await deriveKey(passwd, salt, 32);
-    if (!timingSafeEqual(key, Buffer.from(hash, 'hex')) || !user) {
-      return render(req, res, false, '아이디 또는 비밀번호를 확인해 주세요.', 401);
-    }
-    req.session.regenerate(error => {
-      if (error) return next(error);
-      req.session.user = { userid: user.userid, name: user.name };
-      req.session.csrf = randomBytes(24).toString('hex');
-      req.session.save(error => error ? next(error) : res.redirect(303, '/board'));
+
+    req.session.user = {
+      userid: user.userid,
+      name: user.name
+    };
+
+    req.session.csrf = randomBytes(24).toString('hex');
+
+    req.session.save(function(error) {
+      if (error) {
+        return next(error);
+      }
+
+      res.redirect(303, '/board');
     });
   });
+});
 
   router.post('/logout', (req, res, next) => {
     req.session.destroy(error => {

@@ -1,64 +1,109 @@
-require('dotenv').config({ quiet: true });
+require('dotenv').config();
+
 const crypto = require('node:crypto');
 const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
 const cookieParser = require('cookie-parser');
 const connect = require('./db/dbConnect');
-const errorHandler = require('./middlewares/errorHandler');
 
 async function main() {
   const db = await connect();
   const app = express();
+
   app.locals.viewer = null;
-  const production = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
-  if (production) app.set('trust proxy', 1);
-  app.disable('x-powered-by');
+
+  const production =
+    process.env.NODE_ENV === 'production' ||
+    process.env.RENDER === 'true';
+
+  if (production) {
+    app.set('trust proxy', 1);
+  }
+
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, 'views'));
   app.use(express.static(path.join(__dirname, 'public')));
-  app.use(express.json({ limit: '180kb' }));
-  app.use(express.urlencoded({ extended: true, limit: '180kb' }));
+
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
+
   app.use(session({
     name: 'webboard.sid',
-    secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+    secret: process.env.SESSION_SECRET ||
+      crypto.randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false,
-    cookie: { httpOnly: true, secure: production, sameSite: 'lax' }
+    cookie: {
+      httpOnly: true,
+      secure: production,
+      sameSite: 'lax'
+    }
   }));
-  app.use((req, res, next) => {
+
+  app.use(function(req, res, next) {
     res.locals.viewer = req.session.user;
     res.locals.csrf = req.session.csrf;
-    res.locals.date = value => {
-      const timestamp = value instanceof Date ? value : new Date(value.replace(' ', 'T') + 'Z');
+
+    res.locals.date = function(value) {
+      let timestamp;
+
+      if (value instanceof Date) {
+        timestamp = value;
+      } else {
+        timestamp = new Date(
+          value.replace(' ', 'T') + 'Z'
+        );
+      }
+
       return new Intl.DateTimeFormat('ko-KR', {
-        timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short'
+        timeZone: 'Asia/Seoul',
+        dateStyle: 'medium',
+        timeStyle: 'short'
       }).format(timestamp);
     };
-    if (req.method === 'POST' && (!req.session.csrf || req.body?.csrf !== req.session.csrf)) {
-      return res.status(403).render('error', { title: '요청을 확인해 주세요', message: '이전 화면을 새로고침한 뒤 다시 시도해 주세요.' });
+
+    if (req.method === 'POST') {
+      if (!req.session.csrf ||
+          !req.body ||
+          req.body.csrf !== req.session.csrf) {
+        return res.status(403).render('error', {
+          title: '요청을 확인해 주세요',
+          message: '이전 화면을 새로고침한 뒤 다시 시도해 주세요.'
+        });
+      }
     }
+
     next();
   });
 
-  app.get('/health', async (req, res) => {
-    await db.query('SELECT 1');
-    res.type('text').send('ok');
-  });
   app.use('/users', require('./routes/users')(db));
   app.use('/board', require('./routes/board')(db));
-  app.get('/', (req, res) => {
-    res.redirect(req.session.user ? '/board' : '/users/login');
+
+  app.get('/', function(req, res) {
+    if (req.session.user) {
+      res.redirect('/board');
+    } else {
+      res.redirect('/users/login');
+    }
   });
-  app.use((req, res) => res.status(404).render('error', { title: '페이지를 찾을 수 없습니다', message: '주소를 확인해 주세요.' }));
-  app.use(errorHandler);
+
+  app.use(function(req, res) {
+    res.status(404).render('error', {
+      title: '페이지를 찾을 수 없습니다',
+      message: '주소를 확인해 주세요.'
+    });
+  });
 
   const port = process.env.PORT || 3000;
-  app.listen(port, '0.0.0.0', () => console.log('Web board listening on port', port));
+
+  app.listen(port, '0.0.0.0', function() {
+    console.log('Web board listening on port', port);
+  });
 }
 
-main().catch(error => {
-  console.error('Server startup failed:', error.code || error.message);
+main().catch(function(error) {
+  console.error(error);
   process.exitCode = 1;
 });
