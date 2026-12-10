@@ -5,7 +5,7 @@
   <div class="content"><%= post.content %></div>
 </article>
 <div class="actions">
-  <a class="button quiet" href="/board">목록</a>
+  <a class="button quiet" href="/board<%= listQuery %>">목록</a>
   <% if (viewer && viewer.userid === post.userid) { %>
     <a class="button" href="/board/<%= post.idx %>/edit">수정</a>
     <form method="post" action="/board/<%= post.idx %>/delete" onsubmit="return confirm('이 게시글을 삭제하시겠습니까?')">

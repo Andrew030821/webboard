@@ -48,7 +48,9 @@ async function main() {
   });
   app.use('/users', require('./routes/users')(db));
   app.use('/board', require('./routes/board')(db));
-  app.get('/', (req, res) => res.render('home', { title: 'My Web Board' }));
+  app.get('/', (req, res) => {
+    res.redirect(req.session.user ? '/board' : '/users/login');
+  });
   app.use((req, res) => res.status(404).render('error', { title: '페이지를 찾을 수 없습니다', message: '주소를 확인해 주세요.' }));
   app.use(errorHandler);
 

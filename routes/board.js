@@ -5,10 +5,6 @@ module.exports = ({ query, userTable }) => {
   const router = Router();
   const postSql = `SELECT b.idx, b.userid, b.title, b.content, b.hit, b.reg_date, u.name
     FROM board b JOIN ${userTable} u ON b.userid = u.userid`;
-  const login = (req, res, next) => {
-    if (!req.session.user) return res.redirect(303, '/users/login');
-    next();
-  };
   const missing = res => res.status(404).render('error', {
     title: '게시글을 찾을 수 없습니다', message: '게시판에서 글을 다시 선택해 주세요.'
   });
@@ -23,21 +19,33 @@ module.exports = ({ query, userTable }) => {
   const invalid = '제목은 1~256자, 본문은 1~12,000자로 입력해 주세요.';
   const writeForm = { title: '글쓰기', target: '/board/write' };
 
+  router.use((req, res, next) => {
+    if (!req.session.user) return res.redirect(303, '/users/login');
+    res.set('Cache-Control', 'no-store');
+    const page = req.query.page;
+    res.locals.page = typeof page === 'string' && /^[1-9]\d{0,6}$/.test(page) ? Number(page) : 1;
+    res.locals.mine = req.query.mine === '1';
+    res.locals.listQuery = `?page=${res.locals.page}${res.locals.mine ? '&mine=1' : ''}`;
+    next();
+  });
   router.param('id', (req, res, next, value) => {
     if (!/^[1-9]\d{0,9}$/.test(value) || Number(value) > 2147483647) return missing(res);
     next();
   });
   router.get('/', async (req, res) => {
-    const page = typeof req.query.page === 'string' && /^[1-9]\d{0,6}$/.test(req.query.page) ? Number(req.query.page) : 1;
-    const { rows } = await query(`${postSql} ORDER BY b.idx DESC LIMIT 21 OFFSET ?`, [(page - 1) * 20]);
+    const { page, mine } = res.locals;
+    const offset = (page - 1) * 20;
+    const where = mine ? ' WHERE b.userid = ?' : '';
+    const params = mine ? [req.session.user.userid, offset] : [offset];
+    const { rows } = await query(`${postSql}${where} ORDER BY b.idx DESC LIMIT 21 OFFSET ?`, params);
     const postWritten = req.session.postWritten === true;
     if (postWritten) delete req.session.postWritten;
-    res.render('list', { title: '게시판', posts: rows.slice(0, 20), page, hasNext: rows.length > 20, postWritten });
+    res.render('list', { title: '게시판', posts: rows.slice(0, 20), hasNext: rows.length > 20, postWritten });
   });
-  router.get('/write', login, (req, res) => {
+  router.get('/write', (req, res) => {
     res.render('write', { ...writeForm, post: {}, error: '' });
   });
-  router.post('/write', login, async (req, res) => {
+  router.post('/write', async (req, res) => {
     const post = fields(req.body);
     if (!valid(post)) {
       return res.status(400).render('write', { ...writeForm, post, error: invalid });
@@ -55,7 +63,10 @@ module.exports = ({ query, userTable }) => {
     res.redirect(303, '/board');
   });
   router.get('/:id', async (req, res) => {
-    await query('UPDATE board SET hit = hit + 1 WHERE idx = ?', [req.params.id]);
+    if (req.method === 'GET') {
+      await query('UPDATE board SET hit = hit + 1 WHERE idx = ? AND userid <> ?',
+        [req.params.id, req.session.user.userid]);
+    }
     const { rows: [post] } = await query(`${postSql} WHERE b.idx = ?`, [req.params.id]);
     if (!post) return missing(res);
     res.render('detail', { title: post.title, post });
@@ -67,10 +78,10 @@ module.exports = ({ query, userTable }) => {
     res.locals.post = post;
     next();
   };
-  router.get('/:id/edit', login, owner, (req, res) => {
+  router.get('/:id/edit', owner, (req, res) => {
     res.render('write', { title: '글 수정', error: '', target: '/board/' + req.params.id + '/edit' });
   });
-  router.post('/:id/edit', login, owner, async (req, res) => {
+  router.post('/:id/edit', owner, async (req, res) => {
     const { id } = req.params;
     const post = fields(req.body);
     if (!valid(post)) {
@@ -84,9 +95,9 @@ module.exports = ({ query, userTable }) => {
       const { rows } = await query('SELECT idx FROM board WHERE idx = ? AND userid = ?', [id, req.session.user.userid]);
       if (!rows.length) return missing(res);
     }
-    res.redirect(303, '/board/' + id);
+    res.redirect(303, '/board');
   });
-  router.post('/:id/delete', login, owner, async (req, res) => {
+  router.post('/:id/delete', owner, async (req, res) => {
     const result = await query('DELETE FROM board WHERE idx = ? AND userid = ?', [req.params.id, req.session.user.userid]);
     if (!result.changes) return missing(res);
     res.redirect(303, '/board');

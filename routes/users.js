@@ -59,7 +59,7 @@ module.exports = ({ query, userTable }) => {
       if (error) return next(error);
       req.session.user = { userid: user.userid, name: user.name };
       req.session.csrf = randomBytes(24).toString('hex');
-      req.session.save(error => error ? next(error) : res.redirect(303, '/users/info'));
+      req.session.save(error => error ? next(error) : res.redirect(303, '/board'));
     });
   });
 
@@ -67,7 +67,7 @@ module.exports = ({ query, userTable }) => {
     req.session.destroy(error => {
       if (error) return next(error);
       res.clearCookie('webboard.sid');
-      res.redirect(303, '/board');
+      res.redirect(303, '/users/login');
     });
   });
   return router;
