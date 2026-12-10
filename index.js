@@ -89,13 +89,18 @@ async function main() {
     }
   });
 
-  app.use(function(req, res) {
-    res.status(404).render('error', {
-      title: '페이지를 찾을 수 없습니다',
-      message: '주소를 확인해 주세요.'
-    });
-  });
+  app.get('/health', function(req, res) {
+  res.status(200).send('OK');
+});
 
+app.use(function(req, res) {
+  res.status(404).render('error', {
+    title: '페이지를 찾을 수 없습니다',
+    message: '주소를 확인해 주세요.'
+  });
+});
+
+const port = process.env.PORT || 3000;
   const port = process.env.PORT || 3000;
 
   app.listen(port, '0.0.0.0', function() {
