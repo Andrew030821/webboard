@@ -36,11 +36,13 @@ module.exports = ({ query, userTable }) => {
       await query(`INSERT INTO ${userTable} (userid, passwd, name, email, reg_date) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
         [userid, salt + ':' + key.toString('hex'), name.trim(), email]);
     } catch (error) {
-      const duplicate = error.code === 'ER_DUP_ENTRY' || error.code === '23505' ||
-        (error.code === 'ERR_SQLITE_ERROR' && error.errcode === 1555);
-      if (!duplicate) throw error;
-      return render(req, res, true, '이미 사용 중인 아이디입니다.', 409);
-    }
+  if (error.code === 'ER_DUP_ENTRY') {
+    return render(req, res, true,
+      '이미 사용 중인 아이디입니다.', 409);
+  }
+
+  throw error;
+}
     res.redirect(303, '/users/login?registered=1');
   });
 
